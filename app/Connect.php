@@ -7,14 +7,20 @@ final class PlRainbow
 
     public static function config(string $type = ''): array
     {
-        // 每个登录接口各自独立配置；若该平台未单独配置，则回退到全局旧键以兼容已有配置
-        $api = (string) pl_conf('rainbow_' . $type . '_api', '');
-        $appid = (string) pl_conf('rainbow_' . $type . '_appid', '');
-        $appkey = (string) pl_conf('rainbow_' . $type . '_appkey', '');
-        if ($type !== '' && $api === '' && $appid === '' && $appkey === '') {
+        // 每个登录接口各自独立配置；未指定 type 或该平台未单独配置时，回退到全局旧键以兼容已有配置
+        if ($type === '') {
             $api = (string) pl_conf('rainbow_api', '');
             $appid = (string) pl_conf('rainbow_appid', '');
             $appkey = (string) pl_conf('rainbow_appkey', '');
+        } else {
+            $api = (string) pl_conf('rainbow_' . $type . '_api', '');
+            $appid = (string) pl_conf('rainbow_' . $type . '_appid', '');
+            $appkey = (string) pl_conf('rainbow_' . $type . '_appkey', '');
+            if ($api === '' && $appid === '' && $appkey === '') {
+                $api = (string) pl_conf('rainbow_api', '');
+                $appid = (string) pl_conf('rainbow_appid', '');
+                $appkey = (string) pl_conf('rainbow_appkey', '');
+            }
         }
         return [
             'api' => rtrim($api, '/'),
