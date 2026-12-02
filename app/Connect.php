@@ -5,18 +5,27 @@ final class PlRainbow
 {
     private const TYPES = ['qq', 'wx', 'sina', 'google', 'microsoft', 'facebook', 'twitter', 'gitee', 'github', 'puddingchat'];
 
-    public static function config(): array
+    public static function config(string $type = ''): array
     {
+        // 每个登录接口各自独立配置；若该平台未单独配置，则回退到全局旧键以兼容已有配置
+        $api = (string) pl_conf('rainbow_' . $type . '_api', '');
+        $appid = (string) pl_conf('rainbow_' . $type . '_appid', '');
+        $appkey = (string) pl_conf('rainbow_' . $type . '_appkey', '');
+        if ($type !== '' && $api === '' && $appid === '' && $appkey === '') {
+            $api = (string) pl_conf('rainbow_api', '');
+            $appid = (string) pl_conf('rainbow_appid', '');
+            $appkey = (string) pl_conf('rainbow_appkey', '');
+        }
         return [
-            'api' => rtrim((string) pl_conf('rainbow_api', ''), '/'),
-            'appid' => (string) pl_conf('rainbow_appid', ''),
-            'appkey' => (string) pl_conf('rainbow_appkey', ''),
+            'api' => rtrim($api, '/'),
+            'appid' => $appid,
+            'appkey' => $appkey,
         ];
     }
 
-    public static function ready(): bool
+    public static function ready(string $type = ''): bool
     {
-        $c = self::config();
+        $c = self::config($type);
         return $c['api'] !== '' && $c['appid'] !== '' && $c['appkey'] !== '';
     }
 
@@ -61,9 +70,9 @@ final class PlRainbow
         return $out === false ? '' : (string) $out;
     }
 
-    public static function query(array $params): array
+    public static function query(array $params, string $type = ''): array
     {
-        $c = self::config();
+        $c = self::config($type);
         if ($c['api'] === '') {
             return ['ok' => false, 'data' => [], 'endpoint' => '', 'raw' => ''];
         }
@@ -83,10 +92,10 @@ final class PlRainbow
 
     public static function authorizeUrl(string $type, string $redirect, string $state): string
     {
-        if (!self::ready() || !self::supported($type)) {
+        if (!self::ready($type) || !self::supported($type)) {
             return '';
         }
-        $r = self::query(['act' => 'login', 'type' => $type, 'redirect_uri' => $redirect, 'state' => $state]);
+        $r = self::query(['act' => 'login', 'type' => $type, 'redirect_uri' => $redirect, 'state' => $state], $type);
         if (!$r['ok'] || (int) ($r['data']['code'] ?? -1) !== 0) {
             return '';
         }
@@ -99,10 +108,10 @@ final class PlRainbow
 
     public static function profile(string $type, string $code): array
     {
-        if (!self::ready() || !self::supported($type)) {
+        if (!self::ready($type) || !self::supported($type)) {
             return ['code' => -1, 'msg' => '彩虹聚合登录未配置或不支持该登录方式'];
         }
-        $r = self::query(['act' => 'callback', 'type' => $type, 'code' => $code]);
+        $r = self::query(['act' => 'callback', 'type' => $type, 'code' => $code], $type);
         if (!$r['ok']) {
             return ['code' => -1, 'msg' => '彩虹聚合网关无有效响应'];
         }
@@ -128,7 +137,7 @@ final class PlRainbow
     public static function probe(string $type): array
     {
         $t0 = microtime(true);
-        $c = self::config();
+        $c = self::config($type);
         if ($c['api'] === '' || $c['appid'] === '' || $c['appkey'] === '') {
             return ['ok' => false, 'stage' => 'credential', 'detail' => '尚未配置彩虹聚合网关地址、AppID 或 AppKey', 'url' => '', 'endpoint' => '', 'elapsed_ms' => 0];
         }
@@ -137,7 +146,7 @@ final class PlRainbow
             'type' => $type,
             'redirect_uri' => pl_self_base() . '/connect.php?act=notify&st=RAINBOWPROBE',
             'state' => 'RAINBOWPROBE',
-        ]);
+        ], $type);
         $ms = (int) round((microtime(true) - $t0) * 1000);
         if (!$r['ok']) {
             return ['ok' => false, 'stage' => 'endpoint', 'detail' => '网关未返回 JSON，请检查接口地址', 'url' => '', 'endpoint' => '', 'elapsed_ms' => $ms];
@@ -169,7 +178,7 @@ final class PlOAuth
     {
         $row = pl_platform_row($type);
         if ($row !== null && (string) $row['mode'] === 'rainbow') {
-            return PlRainbow::ready() && PlRainbow::supported($type);
+            return PlRainbow::ready($type) && PlRainbow::supported($type);
         }
         return self::appId($type) !== '' && self::appKey($type) !== '';
     }

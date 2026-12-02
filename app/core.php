@@ -413,9 +413,16 @@ function pl_platform_rows(): array
         $appkey = (string) pl_conf('oauth_' . $type . '_appkey', '');
         $configured = $appid !== '' && $appkey !== '';
         if ($mode === 'rainbow') {
-            $configured = (string) pl_conf('rainbow_api', '') !== ''
-                && (string) pl_conf('rainbow_appid', '') !== ''
-                && (string) pl_conf('rainbow_appkey', '') !== '';
+            // 每个登录接口各自独立的彩虹网关配置，未单独配置时继承全局旧配置
+            $rApi = (string) pl_conf('rainbow_' . $type . '_api', '');
+            $rAppid = (string) pl_conf('rainbow_' . $type . '_appid', '');
+            $rAppkey = (string) pl_conf('rainbow_' . $type . '_appkey', '');
+            if ($rApi === '' && $rAppid === '' && $rAppkey === '') {
+                $rApi = (string) pl_conf('rainbow_api', '');
+                $rAppid = (string) pl_conf('rainbow_appid', '');
+                $rAppkey = (string) pl_conf('rainbow_appkey', '');
+            }
+            $configured = $rApi !== '' && $rAppid !== '' && $rAppkey !== '';
         }
         $rows[] = [
             'type' => $type,

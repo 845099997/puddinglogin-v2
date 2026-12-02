@@ -79,6 +79,7 @@ final class PlatformApi
                 'appid' => $c['appid'],
                 'appkey_set' => $c['appkey'] !== '',
                 'configured' => $r['mode'] === 'system' ? true : $r['configured'],
+                'rainbow' => self::rainbowConf($r['type']),
                 'components' => self::accountComponents($r['type']),
                 'logs' => self::logCount($r['type']),
             ];
@@ -98,6 +99,24 @@ final class PlatformApi
                 'appkey_set' => (string) pl_conf('rainbow_appkey', '') !== '',
             ],
         ]);
+    }
+
+    private static function rainbowConf(string $type): array
+    {
+        // 每个登录接口独立配置；该平台未单独配置时回退继承全局旧配置
+        $api = (string) pl_conf('rainbow_' . $type . '_api', '');
+        $appid = (string) pl_conf('rainbow_' . $type . '_appid', '');
+        $appkey = (string) pl_conf('rainbow_' . $type . '_appkey', '');
+        if ($api === '' && $appid === '' && $appkey === '') {
+            $api = (string) pl_conf('rainbow_api', '');
+            $appid = (string) pl_conf('rainbow_appid', '');
+            $appkey = (string) pl_conf('rainbow_appkey', '');
+        }
+        return [
+            'api' => $api,
+            'appid' => $appid,
+            'appkey_set' => $appkey !== '',
+        ];
     }
 
     private static function accountComponents(string $type): int
@@ -199,18 +218,18 @@ final class PlatformApi
 
         if ($mode === 'rainbow') {
             foreach (['api', 'appid', 'appkey'] as $k) {
-                $v = pl_in('rainbow_' . $k, '__UNSET__');
+                $v = pl_in('rainbow_' . $type . '_' . $k, '__UNSET__');
                 if ($v === '__UNSET__') {
                     continue;
                 }
                 if ($k === 'appkey' && ($v === '' || strpos($v, '*') !== false)) {
                     continue;
                 }
-                $confKey = 'rainbow_' . $k;
+                $confKey = 'rainbow_' . $type . '_' . $k;
                 $old = (string) pl_conf($confKey, '');
                 if ($old !== $v) {
                     pl_conf_set($confKey, mb_substr($v, 0, 255));
-                    $changed[] = 'rainbow_' . $k;
+                    $changed[] = 'rainbow_' . $type . '_' . $k;
                 }
             }
         }
@@ -231,8 +250,8 @@ final class PlatformApi
         $next = (int) $row['status'] === 1 ? 0 : 1;
         $mode = (string) $row['mode'];
         if ($next === 1 && $mode === 'rainbow') {
-            if (!PlRainbow::ready()) {
-                pl_err('请先配置彩虹聚合网关地址、AppID 与 AppKey');
+            if (!PlRainbow::ready($type)) {
+                pl_err('请先配置该接口的彩虹聚合网关地址、AppID 与 AppKey');
             }
         } elseif ($next === 1 && $mode !== 'system') {
             $c = self::creds($type);

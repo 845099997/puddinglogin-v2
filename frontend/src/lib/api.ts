@@ -131,6 +131,7 @@ export type PlatformItem = {
   callback: string;
   appid: string;
   appkey_set: boolean;
+  rainbow?: { api: string; appid: string; appkey_set: boolean };
   configured: boolean;
   components: number;
   logs: number;

@@ -51,7 +51,6 @@ export default function PlatformPage({ site }: { site: Site }) {
   const [detail, setDetail] = useState<PlatformItem | null>(null);
   const [sub, setSub] = useState('credential');
   const [sysConfig, setSysConfig] = useState<{ base: string; appid: string; appkey_set: boolean }>({ base: '', appid: '', appkey_set: false });
-  const [rainbowConfig, setRainbowConfig] = useState<{ api: string; appid: string; appkey_set: boolean }>({ api: '', appid: '', appkey_set: false });
   const [probes, setProbes] = useState<Record<string, PlatformTestResult>>({});
   const [probing, setProbing] = useState<Record<string, boolean>>({});
 
@@ -62,16 +61,12 @@ export default function PlatformPage({ site }: { site: Site }) {
       total: number;
       opened: number;
       system?: { base: string; appid: string; appkey_set: boolean };
-      rainbow?: { api: string; appid: string; appkey_set: boolean };
     }>('platform.list').then((res) => {
       setLoading(false);
       if (res.code === 0 && res.data) {
         setItems(res.data.items);
         if (res.data.system) {
           setSysConfig(res.data.system);
-        }
-        if (res.data.rainbow) {
-          setRainbowConfig(res.data.rainbow);
         }
       } else {
         toast.push('error', res.msg || '接口列表加载失败');
@@ -153,7 +148,6 @@ export default function PlatformPage({ site }: { site: Site }) {
         }}
         onSaved={load}
         sysConfig={sysConfig}
-        rainbowConfig={rainbowConfig}
       />
     );
   }
@@ -307,7 +301,6 @@ function PlatformDetail({
   onBack,
   onSaved,
   sysConfig,
-  rainbowConfig,
 }: {
   item: PlatformItem;
   sub: string;
@@ -315,7 +308,6 @@ function PlatformDetail({
   onBack: () => void;
   onSaved: () => void;
   sysConfig: { base: string; appid: string; appkey_set: boolean };
-  rainbowConfig: { api: string; appid: string; appkey_set: boolean };
 }) {
   return (
     <div className='space-y-5'>
@@ -372,7 +364,7 @@ function PlatformDetail({
       </div>
 
       <div className='rounded-3xl border border-white/10 bg-ink-850/70 p-5 shadow-soft'>
-        {sub === 'credential' ? <CredentialPanel item={item} onSaved={onSaved} sysConfig={sysConfig} rainbowConfig={rainbowConfig} /> : null}
+        {sub === 'credential' ? <CredentialPanel item={item} onSaved={onSaved} sysConfig={sysConfig} /> : null}
         {sub === 'accounts' ? <AccountList type={item.type} /> : null}
         {sub === 'logs' ? <LogList type={item.type} /> : null}
       </div>
@@ -380,7 +372,7 @@ function PlatformDetail({
   );
 }
 
-function CredentialPanel({ item, onSaved, sysConfig, rainbowConfig }: { item: PlatformItem; onSaved: () => void; sysConfig: { base: string; appid: string; appkey_set: boolean }; rainbowConfig: { api: string; appid: string; appkey_set: boolean } }) {
+function CredentialPanel({ item, onSaved, sysConfig }: { item: PlatformItem; onSaved: () => void; sysConfig: { base: string; appid: string; appkey_set: boolean } }) {
   const toast = useToast();
   const [mode, setMode] = useState(item.mode);
   const [showname, setShowname] = useState(item.name);
@@ -396,8 +388,8 @@ function CredentialPanel({ item, onSaved, sysConfig, rainbowConfig }: { item: Pl
   const [epInfo, setEpInfo] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const [rbApi, setRbApi] = useState(rainbowConfig.api);
-  const [rbAppId, setRbAppId] = useState(rainbowConfig.appid);
+  const [rbApi, setRbApi] = useState(item.rainbow?.api ?? '');
+  const [rbAppId, setRbAppId] = useState(item.rainbow?.appid ?? '');
   const [rbAppKey, setRbAppKey] = useState('');
 
   const isSystem = mode === 'system';
@@ -417,9 +409,9 @@ function CredentialPanel({ item, onSaved, sysConfig, rainbowConfig }: { item: Pl
       body.system_appid = sysAppId;
       if (sysAppKey !== '') body.system_appkey = sysAppKey;
     } else if (isRainbow) {
-      body.rainbow_api = rbApi;
-      body.rainbow_appid = rbAppId;
-      if (rbAppKey !== '') body.rainbow_appkey = rbAppKey;
+      body['rainbow_' + item.type + '_api'] = rbApi;
+      body['rainbow_' + item.type + '_appid'] = rbAppId;
+      if (rbAppKey !== '') body['rainbow_' + item.type + '_appkey'] = rbAppKey;
     } else {
       body.appid = appid;
       if (appkey !== '') body.appkey = appkey;
@@ -555,7 +547,7 @@ function CredentialPanel({ item, onSaved, sysConfig, rainbowConfig }: { item: Pl
                 type='password'
                 value={rbAppKey}
                 onChange={(e) => setRbAppKey(e.target.value)}
-                placeholder={rainbowConfig.appkey_set ? '已配置，留空表示不修改' : '彩虹聚合平台应用 AppKey'}
+                placeholder={item.rainbow?.appkey_set ? '已配置，留空表示不修改' : '彩虹聚合平台应用 AppKey'}
                 className={cx(FIELD_CLS, 'font-mono text-xs')}
               />
             </label>
