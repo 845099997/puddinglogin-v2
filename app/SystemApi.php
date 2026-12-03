@@ -561,6 +561,8 @@ final class SystemApi
         curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, min(5, $timeout));
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        // 显式绕过系统代理，避免服务器环境存在失效的 http_proxy 导致版本检测全部失败
+        curl_setopt($ch, CURLOPT_NOPROXY, '*');
         curl_setopt($ch, CURLOPT_USERAGENT, 'PuddingLogin/' . PL_VERSION);
         $body = curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -619,6 +621,8 @@ final class SystemApi
             curl_setopt($ch, CURLOPT_TIMEOUT, 180);
             curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+            // 显式绕过系统代理，避免失效代理导致更新包下载失败
+            curl_setopt($ch, CURLOPT_NOPROXY, '*');
             curl_setopt($ch, CURLOPT_URL, $src['url']);
             curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (compatible; PuddingLogin/' . PL_VERSION . ')');
             $ok = curl_exec($ch);
