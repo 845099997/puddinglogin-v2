@@ -593,20 +593,24 @@ final class SystemApi
             pl_err('无法创建临时目录');
         }
         $tar = $work . '/master.tar.gz';
-        $giteeUrl = 'https://gitee.com/budingyun6/puddinglogin-v2/repository/archive/master.tar.gz';
-        $githubUrl = 'https://github.com/845099997/puddinglogin-v2/archive/refs/heads/master.tar.gz';
+        // 每个源准备多个候选端点，按实测成功率从高到低排列
+        // GitHub codeload 端点经实测国内外服务器均可访问且返回标准 gzip 包，优先使用
+        $giteeCandidates = [
+            ['url' => 'https://gitee.com/budingyun6/puddinglogin-v2/repository/archive/master.tar.gz', 'name' => 'Gitee（国内源）'],
+        ];
+        $githubCandidates = [
+            ['url' => 'https://codeload.github.com/845099997/puddinglogin-v2/tar.gz/refs/heads/master', 'name' => 'GitHub（海外源·codeload）'],
+            ['url' => 'https://github.com/845099997/puddinglogin-v2/archive/refs/heads/master.tar.gz', 'name' => 'GitHub（海外源）'],
+            ['url' => 'https://api.github.com/repos/845099997/puddinglogin-v2/tarball/master', 'name' => 'GitHub（海外源·API）'],
+        ];
         $repoLinks = "Gitee（国内）: https://gitee.com/budingyun6/puddinglogin-v2\nGitHub（海外）: https://github.com/845099997/puddinglogin-v2";
         // 根据 source 参数确定下载顺序
-        $order = [];
         if ($source === 'gitee') {
-            $order = [['url' => $giteeUrl, 'name' => 'Gitee（国内源）']];
+            $order = $giteeCandidates;
         } elseif ($source === 'github') {
-            $order = [['url' => $githubUrl, 'name' => 'GitHub（海外源）']];
+            $order = $githubCandidates;
         } else {
-            $order = [
-                ['url' => $giteeUrl, 'name' => 'Gitee（国内源）'],
-                ['url' => $githubUrl, 'name' => 'GitHub（海外源）'],
-            ];
+            $order = array_merge($giteeCandidates, $githubCandidates);
         }
         $tarOk = false;
         $lastError = '';
@@ -638,18 +642,22 @@ final class SystemApi
                     break;
                 }
             }
-            $lastError = $src['name'] . ' 下载失败：' . ($err !== '' ? $err : 'HTTP ' . $code);
+            // 识别被反爬拦截时返回的网页，避免把 HTML 当成更新包
+            $probe = @file_get_contents($tar, false, null, 0, 32);
+            $isHtml = ($probe !== false && preg_match('/^\s*<(?:!DOCTYPE|html)/i', (string) $probe) === 1);
+            $lastError = $src['name'] . ' 下载失败：' . ($err !== '' ? $err : 'HTTP ' . $code)
+                . ($isHtml ? '（站点返回的是网页而非更新包，通常是被反爬拦截）' : '');
             @unlink($tar);
         }
         if (!$tarOk) {
             self::rrmdir($work);
             $hint = '';
             if ($source === 'gitee') {
-                $hint = '请切换至海外源（GitHub）重试，或手动更新。';
+                $hint = '国内源可能被 Gitee 反爬拦截，请切换至海外源（GitHub）重试，或手动更新。';
             } elseif ($source === 'github') {
-                $hint = '请切换至国内源（Gitee）重试，或手动更新。';
+                $hint = '海外源下载失败，请切换至国内源（Gitee）重试，或手动更新。';
             } else {
-                $hint = '自动下载均失败，请尝试手动更新。';
+                $hint = '自动模式已依次尝试国内源与海外源的多个端点均失败，请检查服务器网络后重试，或手动更新。';
             }
             pl_err($lastError . '\n' . $hint . "\n\n手动更新仓库地址：\n" . $repoLinks);
         }
