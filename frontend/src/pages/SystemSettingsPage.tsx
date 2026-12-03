@@ -467,8 +467,54 @@ type UpdateInfo = {
   latest: string;
   has_update: boolean;
   remote_error?: string;
+  failed_source?: string;
   checked_at: string;
 };
+
+const UPDATE_SOURCES = [
+  { key: 'auto', label: '自动', hint: '优先国内源 Gitee，失败后自动回退海外源 GitHub' },
+  { key: 'gitee', label: '国内源 Gitee', hint: '适合中国大陆服务器，访问速度快' },
+  { key: 'github', label: '海外源 GitHub', hint: '适合海外服务器，访问速度快' },
+] as const;
+
+type UpdateSource = (typeof UPDATE_SOURCES)[number]['key'];
+
+const REPO_LINKS = [
+  { label: 'Gitee（国内）', url: 'https://gitee.com/budingyun6/puddinglogin-v2' },
+  { label: 'GitHub（海外）', url: 'https://github.com/845099997/puddinglogin-v2' },
+];
+
+function SourcePicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: UpdateSource;
+  onChange: (v: UpdateSource) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className='flex flex-wrap gap-1.5'>
+      {UPDATE_SOURCES.map((s) => (
+        <button
+          key={s.key}
+          type='button'
+          disabled={disabled}
+          title={s.hint}
+          onClick={() => onChange(s.key)}
+          className={cx(
+            'rounded-lg border px-2.5 py-1 text-[11px] transition disabled:opacity-50',
+            value === s.key
+              ? 'border-white/25 bg-white/12 font-medium text-cream'
+              : 'border-white/10 bg-white/[0.03] text-white/50 hover:bg-white/8 hover:text-white/80'
+          )}
+        >
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function UpdatePanel({ demoOn }: { demoOn: boolean }) {
   const toast = useToast();
@@ -476,6 +522,8 @@ function UpdatePanel({ demoOn }: { demoOn: boolean }) {
   const [running, setRunning] = useState(false);
   const [popup, setPopup] = useState(false);
   const [info, setInfo] = useState<UpdateInfo | null>(null);
+  const [source, setSource] = useState<UpdateSource>('auto');
+  const [lastError, setLastError] = useState('');
 
   const load = useCallback((notify = false) => {
     setLoading(true);
@@ -496,15 +544,20 @@ function UpdatePanel({ demoOn }: { demoOn: boolean }) {
 
   const runUpdate = async () => {
     if (running) return;
-    if (!window.confirm('将立即从 Gitee master 下载并覆盖站点代码（storage 与 .git 不受影响），确定继续？')) return;
+    const srcLabel = UPDATE_SOURCES.find((s) => s.key === source)?.label || '自动';
+    if (!window.confirm('将立即通过「' + srcLabel + '」下载 master 归档并覆盖站点代码（storage 与 .git 不受影响），确定继续？')) return;
+    setLastError('');
     setRunning(true);
-    const res = await post<{ version_before: string; version_after: string }>('system.update.run', {});
+    const res = await post<{ version_before: string; version_after: string }>('system.update.run', { source });
     setRunning(false);
     if (res.code === 0) {
       toast.push('success', res.msg || '更新完成');
       load(true);
     } else {
-      toast.push('error', res.msg || '更新失败');
+      // 更新失败时把后端返回的切换源建议与手动更新链接常驻展示，避免 toast 一闪而过
+      setLastError(res.msg || '更新失败');
+      setPopup(true);
+      toast.push('error', '更新失败，请查看详情');
     }
   };
 
@@ -592,8 +645,12 @@ function UpdatePanel({ demoOn }: { demoOn: boolean }) {
             <div className='rounded-2xl border border-sky/25 bg-sky/5 p-3.5'>
               <p className='text-[12px] font-medium text-sky'>更新到 v{info.latest}</p>
               <p className='mt-1 text-[11px] leading-relaxed text-white/40'>
-                将下载 Gitee master 归档并覆盖站点代码，storage 目录与 .git 保持不变。更新后请刷新页面，若涉及数据库结构变更需按仓库说明手动执行 SQL。
+                将按所选更新源下载 master 归档并覆盖站点代码，storage 目录与 .git 保持不变。更新后请刷新页面，若涉及数据库结构变更需按仓库说明手动执行 SQL。
               </p>
+              <p className='mt-2.5 text-[11px] text-white/35'>更新源</p>
+              <div className='mt-1.5'>
+                <SourcePicker value={source} onChange={setSource} disabled={running || demoOn} />
+              </div>
               <button
                 type='button'
                 onClick={runUpdate}
@@ -657,10 +714,37 @@ function UpdatePanel({ demoOn }: { demoOn: boolean }) {
             {info.remote_error ? (
               <p className='text-[11.5px] text-amber-300/85'>{info.remote_error}</p>
             ) : null}
+            {info.failed_source === 'gitee' ? (
+              <p className='text-[11.5px] text-amber-300/85'>国内源 Gitee 不可用，检测已自动切换至海外源 GitHub。若持续失败请确认服务器网络。</p>
+            ) : null}
+            {lastError ? (
+              <div className='rounded-2xl border border-berry-200/35 bg-berry-200/10 p-3'>
+                <p className='text-[11.5px] font-medium text-berry-200'>本次更新未完成</p>
+                <p className='mt-1 whitespace-pre-wrap break-all text-[11px] leading-relaxed text-white/55'>{lastError}</p>
+                <div className='mt-2 space-y-1'>
+                  <p className='text-[11px] text-white/40'>手动更新仓库：</p>
+                  {REPO_LINKS.map((r) => (
+                    <a
+                      key={r.url}
+                      href={r.url}
+                      target='_blank'
+                      rel='noreferrer'
+                      className='block truncate text-[11px] text-sky hover:underline'
+                    >
+                      {r.label}：{r.url}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             {info.has_update ? (
-              <p className='text-[11.5px] leading-relaxed text-white/40'>
-                将下载 Gitee master 归档并覆盖站点代码，storage 目录与 .git 保持不变。若涉及数据库结构变更，需按仓库说明手动执行 SQL。
-              </p>
+              <div className='space-y-2'>
+                <p className='text-[11.5px] text-white/45'>更新源</p>
+                <SourcePicker value={source} onChange={setSource} disabled={running || demoOn} />
+                <p className='text-[11.5px] leading-relaxed text-white/40'>
+                  将按所选更新源下载 master 归档并覆盖站点代码，storage 目录与 .git 保持不变。若涉及数据库结构变更，需按仓库说明手动执行 SQL。
+                </p>
+              </div>
             ) : (
               <p className='text-[11.5px] leading-relaxed text-white/40'>
                 当前已是最新版本，无需更新。如刚推送过代码，可稍等片刻后重新检测。
